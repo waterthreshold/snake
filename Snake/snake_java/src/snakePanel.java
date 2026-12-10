@@ -1,230 +1,308 @@
+import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.Point;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
 
 import javax.swing.JPanel;
 import javax.swing.Timer;
 
+public class snakePanel extends JPanel {
+    private static final int COLS = 20;
+    private static final int ROWS = 15;
+    private static final int CELL_SIZE = 12;
+    private static final int INITIAL_DELAY_MS = 300;
+    private static final int MIN_DELAY_MS = 40;
 
-public class snakePanel extends JPanel{
+    private final int[][] map = new int[COLS][ROWS];
+    private final Random random = new Random();
 
-	private int[][] map = new int[20][15];		//map:整張地圖，其數值用以表示蛇身的生命時間
-	private int p_x,p_y,r_x=-1,r_y=-1;			//p:表示得點物品,r:表示重置速度物品
-	private int direction = 2;					//direction:表示方向
-	private int dir_temp = 2;					//dir_temp:方向暫存器
-	private int x = 12,y = 7;					//x,y:蛇頭的位置
-	private int length = 5;						//length:蛇的長度
-	private int sequence = 0;					//sequence:表示分數累加
-	private int rcount;							//rcount:重置速度物品的暫存器
-	private boolean gameover = false;			//gameover:表示遊戲是否結束
-	private int score = 0;						//score:分數
-	Action A = new Action();			//A:ActionListener
-	private Timer t = new Timer(300, A);		//t:timer
-	
-	private void reset(){
-		for (int i=0;i<20;i++)
-			for(int j=0;j<15;j++)
-				map[i][j]=0;			//將整張地圖變為0
-		r_x=-1;r_y=-1;					//將重置速度的物品清除
-		direction = 2;					//將方向設定為右
-		dir_temp = 2;					//將方向暫存器設定為右
-		x = 12;y = 7;					//將蛇頭位置設定在中間偏右
-		length = 5;						//將蛇身長度設定為5
-		sequence = 0;					//將分數累加氣設定為0
-		score = 0;						//將分數設定為0
-		gameover = false;				//遊戲沒有結束
-		t.setDelay(300);				//將速度設定為30秒一格
-		rcount=30;						//第一個重置器將固定在30回合後出現
-	}
-	
-	public void start(){
-		
-		reset();						//重設所有數值
-		
-		for(int i=length;i>0;i--)
-			map[x+i-length][y]=i;		//將蛇放置在地圖上，從蛇頭開始向左依序為5,4,3,2,1的生命時間
-		do{
-			p_x=(int)(Math.random()*20);
-			p_y=(int)(Math.random()*15);
-		}while(map[p_x][p_y]>0);		//隨機放置得點物品於場上，但不會放在蛇身
-		t.start();						//讓計時器開始運作
-		repaint();						//重畫地圖
-	}
-	
-	private void move(){
-		direction = dir_temp;			//讓方向變為方向暫存器的値
-		switch(direction){				//檢查方向有沒有超出範圍，若超出範圍則gameover
-		case 0:							//若仍在範圍內則朝著方向前進一格
-			if(x==0)
-				gameover=true;
-			else
-				x--;
-			break;
-		case 1:
-			if(y==14)
-				gameover=true;
-			else
-				y++;
-			break;
-		case 2:
-			if(x==19)
-				gameover=true;
-			else
-				x++;
-			break;
-		case 3:
-			if(y==0)
-				gameover=true;
-			else
-				y--;
-			break;
-		}
-		
-		rcount--;						//使計數器遞減，到0時發生重置速度物品出現或消失
-		if(rcount==0)
-		do{
-			if(r_x==-1 && r_y==-1){		//若場上並沒有重置速度物品，則使之出現
-				r_x=(int)(Math.random()*20);
-				r_y=(int)(Math.random()*15);
-				rcount=(int)(Math.random()*20+20);
-										//設定20-40回合後消失
-			}
-			else{						//反之則消失
-				r_x=-1;
-				r_y=-1;
-				rcount=(int)(Math.random()*20+20);
-										//設定20-40回合後出現
-			}
-			
-		}while( ( r_x!=-1 && r_y!=-1 ) && ( map[r_x][r_y]>0 || (r_x == p_x && r_y == p_y ) ) );
-										//確定物品出現在蛇身或得點物品上
-										//但為了避免讀取map[-1][-1]錯誤，所以加入不存在時不判斷的條件
-		
-		if(x == r_x && y == r_y){		//如果吃到重置速度物品
-			t.setDelay(300);			//使速度重置為0.3秒一格
-			sequence=0;					//使分數累加變為0
-			r_x=-1;
-			r_y=-1;						//使重置速度物品消失
-			rcount=(int)(Math.random()*20+20);
-										//設定20-40回合後出現
-		}
-			
-		if(x == p_x && y == p_y){		//若吃到得點物品
-			length++;					//長度+1
-			sequence++;					//分數累計+1
-			score+=sequence;			//分數提高為分數累計得值
-			t.setDelay((int)(t.getDelay()*0.95238));
-										//速度提高5%
-			for(int i=0;i<20;i++)
-				for(int j=0;j<15;j++)
-					if(map[i][j]>0)
-						map[i][j]++;	//使現存的蛇身生命時間+1
-			do{
-				p_x=(int)(Math.random()*20);
-				p_y=(int)(Math.random()*15);
-			}while(map[p_x][p_y]>0 || (p_x == r_x && p_y == r_y));	
-										//放置下一個得點物品
-		}
-		
-		for (int i=0;i<20;i++)
-			for(int j=0;j<15;j++)
-				map[i][j]--;			//不論什麼情況，都使生命時間-1
-		
-		if(map[x][y]>0)
-			gameover=true;				//若撞到蛇身(生命時間>0表示有蛇身)則gameover
-		
-		map[x][y]=length;				//使蛇頭位置的生命時間設定為長度的値
-		
-		repaint();						//重畫地圖
-	}
-	
-	public void paintComponent(Graphics g){
-		super.paintComponent(g);
-		//畫外框
-		g.drawRect(2, 2, 20*12+2,15*12+2);
-				
-		if(!gameover){
-			//畫蛇身
-			for (int i=0;i<20;i++)
-				for(int j=0;j<15;j++)
-					if(map[i][j]>0)
-						g.drawOval(i*12+4, j*12+4, 10, 10);
-			//畫得點物品					
-			g.drawRect(p_x*12+4, p_y*12+4, 10, 10);
-			//畫重置速度物品，稜形為四條斜線的組合				
-			if(r_x>-1 && r_y>-1){
-				g.drawLine(r_x*12+10, r_y*12+4, r_x*12+16, r_y*12+10);
-				g.drawLine(r_x*12+16, r_y*12+10, r_x*12+10, r_y*12+16);
-				g.drawLine(r_x*12+10, r_y*12+16, r_x*12+4, r_y*12+10);
-				g.drawLine(r_x*12+4, r_y*12+10, r_x*12+10, r_y*12+4);
-			}
-			//顯示長度、分數和速度的値
-			g.drawString("length:"+String.valueOf(length), 5, 16*12+5);
-			g.drawString("score:"+String.valueOf(score), 6*12+5, 16*12+5);
-			g.drawString("speed:"+String.valueOf((int)(300.0/t.getDelay()*100)+"%"), 12*12+5, 16*12+5);
-		}
-		else{
-			//若遊戲結束，則顯示其訊息和分數
-			g.drawString("GAME OVER", 7*12, 6*12);
-			g.drawString("your score is "+String.valueOf(score),6*12+6,8*12);
-			g.drawString("pass F2 to restart", 6*12, 10*12);
-			t.stop();
-		}
-	}
-	
-	private class Action implements KeyListener,ActionListener{
+    private int p_x = -1, p_y = -1;
+    private int r_x = -1, r_y = -1;
+    private int direction = 2;
+    private int dir_temp = 2;
+    private int x = 12, y = 7;
+    private int length = 5;
+    private int sequence = 0;
+    private int rcount = 30;
+    private boolean gameover = false;
+    private boolean victory = false;
+    private int score = 0;
 
-		@Override
-		public void actionPerformed(ActionEvent e) {
-			//此觸發器會被Timer t觸發，觸發時就進行一次移動
-			move();
-			
-		}
+    private final Action actionHandler = new Action();
+    private final Timer timer = new Timer(INITIAL_DELAY_MS, actionHandler);
 
-		@Override
-		public void keyTyped(KeyEvent e) {
-			// TODO Auto-generated method stub
-			
-		}
+    public snakePanel() {
+        setPreferredSize(new Dimension(COLS * CELL_SIZE + 8, (ROWS + 2) * CELL_SIZE + 6));
+        setFocusable(true);
+        addKeyListener(actionHandler);
+    }
 
-		@Override
-		public void keyPressed(KeyEvent e) {
-			//當鍵盤被按下時，檢查其值是否為←↓→↑
-			//利用暫存器儲存將改變的方向，避免連續轉向時發生的exception
-			switch(e.getKeyCode()){
-			case KeyEvent.VK_LEFT:
-				if(direction!=2)	//不會使方向變為反向(右變左)
-					dir_temp=0;
-				break;
-			case KeyEvent.VK_DOWN:
-				if(direction!=3)	//不會使方向變為反向(上變下)
-					dir_temp=1;
-				break;
-			case KeyEvent.VK_RIGHT:
-				if(direction!=0)	//不會使方向變為反向(左變右)
-					dir_temp=2;
-				break;
-			case KeyEvent.VK_UP:
-				if(direction!=1)	//不會使方向變為反向(下變上)
-					dir_temp=3;
-				break;
-			case KeyEvent.VK_F2:	//按下F2時，重新開使遊戲
-				start();
-				break;
-			}
-				
-			
-		}
+    private void reset() {
+        for (int i = 0; i < COLS; i++) {
+            for (int j = 0; j < ROWS; j++) {
+                map[i][j] = 0;
+            }
+        }
+        p_x = -1;
+        p_y = -1;
+        r_x = -1;
+        r_y = -1;
+        direction = 2;
+        dir_temp = 2;
+        x = 12;
+        y = 7;
+        length = 5;
+        sequence = 0;
+        score = 0;
+        gameover = false;
+        victory = false;
+        timer.setDelay(INITIAL_DELAY_MS);
+        rcount = 30;
+    }
 
-		@Override
-		public void keyReleased(KeyEvent e) {
-			// TODO Auto-generated method stub
-			
-		}
-		
-	}
-	
-	
+    public void start() {
+        timer.stop();
+        reset();
+
+        for (int i = length; i > 0; i--) {
+            map[x + i - length][y] = i;
+        }
+        if (!spawnPointItem()) {
+            victory = true;
+            gameover = true;
+            repaint();
+            return;
+        }
+
+        requestFocusInWindow();
+        timer.start();
+        repaint();
+    }
+
+    private List<Point> getEmptyCells(int excludeX, int excludeY) {
+        List<Point> empty = new ArrayList<>();
+        for (int i = 0; i < COLS; i++) {
+            for (int j = 0; j < ROWS; j++) {
+                if (map[i][j] == 0
+                        && !(i == excludeX && j == excludeY)
+                        && !(i == p_x && j == p_y)
+                        && !(i == r_x && j == r_y)) {
+                    empty.add(new Point(i, j));
+                }
+            }
+        }
+        return empty;
+    }
+
+    private boolean spawnPointItem() {
+        List<Point> empty = getEmptyCells(x, y);
+        if (empty.isEmpty()) {
+            return false;
+        }
+        Point chosen = empty.get(random.nextInt(empty.size()));
+        p_x = chosen.x;
+        p_y = chosen.y;
+        return true;
+    }
+
+    private void toggleResetItem() {
+        if (r_x == -1 && r_y == -1) {
+            List<Point> empty = getEmptyCells(x, y);
+            if (!empty.isEmpty()) {
+                Point chosen = empty.get(random.nextInt(empty.size()));
+                r_x = chosen.x;
+                r_y = chosen.y;
+            }
+        } else {
+            r_x = -1;
+            r_y = -1;
+        }
+        rcount = random.nextInt(21) + 20; // 20..40 ticks
+    }
+
+    private void move() {
+        if (gameover) {
+            return;
+        }
+
+        direction = dir_temp;
+        switch (direction) {
+            case 0:
+                if (x == 0) {
+                    gameover = true;
+                } else {
+                    x--;
+                }
+                break;
+            case 1:
+                if (y == ROWS - 1) {
+                    gameover = true;
+                } else {
+                    y++;
+                }
+                break;
+            case 2:
+                if (x == COLS - 1) {
+                    gameover = true;
+                } else {
+                    x++;
+                }
+                break;
+            case 3:
+                if (y == 0) {
+                    gameover = true;
+                } else {
+                    y--;
+                }
+                break;
+            default:
+                break;
+        }
+
+        if (gameover) {
+            timer.stop();
+            repaint();
+            return;
+        }
+
+        if (x == r_x && y == r_y) {
+            timer.setDelay(INITIAL_DELAY_MS);
+            sequence = 0;
+            r_x = -1;
+            r_y = -1;
+            rcount = random.nextInt(21) + 20;
+        }
+
+        boolean atePoint = (x == p_x && y == p_y);
+        if (atePoint) {
+            length++;
+            sequence++;
+            score += sequence;
+            int nextDelay = Math.max(MIN_DELAY_MS, (int) (timer.getDelay() * 0.95238));
+            timer.setDelay(nextDelay);
+        } else {
+            for (int i = 0; i < COLS; i++) {
+                for (int j = 0; j < ROWS; j++) {
+                    if (map[i][j] > 0) {
+                        map[i][j]--;
+                    }
+                }
+            }
+        }
+
+        if (map[x][y] > 0) {
+            gameover = true;
+            timer.stop();
+            repaint();
+            return;
+        }
+
+        map[x][y] = length;
+
+        if (atePoint) {
+            p_x = -1;
+            p_y = -1;
+            if (!spawnPointItem()) {
+                victory = true;
+                gameover = true;
+                timer.stop();
+                repaint();
+                return;
+            }
+        }
+
+        rcount--;
+        if (rcount <= 0) {
+            toggleResetItem();
+        }
+
+        repaint();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        g.drawRect(2, 2, COLS * CELL_SIZE + 2, ROWS * CELL_SIZE + 2);
+
+        if (!gameover) {
+            for (int i = 0; i < COLS; i++) {
+                for (int j = 0; j < ROWS; j++) {
+                    if (map[i][j] > 0) {
+                        g.drawOval(i * CELL_SIZE + 4, j * CELL_SIZE + 4, 10, 10);
+                    }
+                }
+            }
+            if (p_x >= 0 && p_y >= 0) {
+                g.drawRect(p_x * CELL_SIZE + 4, p_y * CELL_SIZE + 4, 10, 10);
+            }
+            if (r_x >= 0 && r_y >= 0) {
+                g.drawLine(r_x * CELL_SIZE + 10, r_y * CELL_SIZE + 4, r_x * CELL_SIZE + 16, r_y * CELL_SIZE + 10);
+                g.drawLine(r_x * CELL_SIZE + 16, r_y * CELL_SIZE + 10, r_x * CELL_SIZE + 10, r_y * CELL_SIZE + 16);
+                g.drawLine(r_x * CELL_SIZE + 10, r_y * CELL_SIZE + 16, r_x * CELL_SIZE + 4, r_y * CELL_SIZE + 10);
+                g.drawLine(r_x * CELL_SIZE + 4, r_y * CELL_SIZE + 10, r_x * CELL_SIZE + 10, r_y * CELL_SIZE + 4);
+            }
+
+            int delay = Math.max(1, timer.getDelay());
+            int speedPct = (int) ((double) INITIAL_DELAY_MS / delay * 100);
+            g.drawString("length:" + length, 5, 16 * CELL_SIZE + 5);
+            g.drawString("score:" + score, 6 * CELL_SIZE + 5, 16 * CELL_SIZE + 5);
+            g.drawString("speed:" + speedPct + "%", 12 * CELL_SIZE + 5, 16 * CELL_SIZE + 5);
+        } else {
+            g.drawString(victory ? "YOU WIN!" : "GAME OVER", 7 * CELL_SIZE, 6 * CELL_SIZE);
+            g.drawString("your score is " + score, 6 * CELL_SIZE + 6, 8 * CELL_SIZE);
+            g.drawString("press F2 to restart", 6 * CELL_SIZE, 10 * CELL_SIZE);
+        }
+    }
+
+    private class Action implements KeyListener, ActionListener {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            move();
+        }
+
+        @Override
+        public void keyTyped(KeyEvent e) {
+        }
+
+        @Override
+        public void keyPressed(KeyEvent e) {
+            switch (e.getKeyCode()) {
+                case KeyEvent.VK_LEFT:
+                    if (direction != 2) {
+                        dir_temp = 0;
+                    }
+                    break;
+                case KeyEvent.VK_DOWN:
+                    if (direction != 3) {
+                        dir_temp = 1;
+                    }
+                    break;
+                case KeyEvent.VK_RIGHT:
+                    if (direction != 0) {
+                        dir_temp = 2;
+                    }
+                    break;
+                case KeyEvent.VK_UP:
+                    if (direction != 1) {
+                        dir_temp = 3;
+                    }
+                    break;
+                case KeyEvent.VK_F2:
+                    start();
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        @Override
+        public void keyReleased(KeyEvent e) {
+        }
+    }
 }
