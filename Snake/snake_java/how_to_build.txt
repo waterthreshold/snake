@@ -1,0 +1,14 @@
+## compile and run directly
+```
+mkdir out\classes -Force
+javac -encoding UTF-8 -d out\classes src/snake.java src/snakePanel.java
+java -cp out\classes snake
+```
+
+## Package into a Runnable
+```
+mkdir out\jar -Force
+jar --create --file out\jar\Snake.jar --main-class snake -C out\classes .
+javaw -jar out\jar\Snake.jar
+```
+
