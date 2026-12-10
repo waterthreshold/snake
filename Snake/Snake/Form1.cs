@@ -1,264 +1,347 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
-using System.Linq;
-using System.Text;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace Snake
 {
     public partial class Form1 : Form
     {
+        private const int Cols = 30;
+        private const int Rows = 18;
+        private const int CellSize = 24;
+
+        private enum Direction { Up, Down, Left, Right }
+
+        private readonly List<Point> _snake = new List<Point>();
+        private readonly Queue<Direction> _inputQueue = new Queue<Direction>();
+        private readonly Random _rng = new Random();
+
+        private Direction _currentDir = Direction.Left;
+        private Point _bait;
+        private int _score = 0;
+        private int _highScore = 0;
+        private int _elapsedSeconds = 0;
+        private bool _isGameOver = false;
+        private bool _isPaused = false;
+
+        // Color Palette (Modern Dark Slate & Neon)
+        private readonly Color _bgColor = Color.FromArgb(24, 26, 32);
+        private readonly Color _gridColor = Color.FromArgb(34, 38, 46);
+        private readonly Color _headColor = Color.FromArgb(52, 211, 153);
+        private readonly Color _bodyColor = Color.FromArgb(16, 185, 129);
+        private readonly Color _baitColor = Color.FromArgb(244, 63, 94);
+
         public Form1()
         {
             InitializeComponent();
-            timer1.Start();
-            timer2.Start();
-        }
-        PictureBox [,]pic =new PictureBox[20,32];
-        int bait_x, bait_y;
-        Bitmap body = new Bitmap(15,15);
-        Bitmap bait = new Bitmap(15, 15);
-        Bitmap head = new Bitmap(15, 15);
-       
-        uint time = 0;
-        int body_count=3;
-        int score; int sum = 0;
-        int direction = 1;
-        int head_x, head_y;
-        int tail_x, tail_y;
-        Bitmap empty = new Bitmap(15, 15);
-        bool [,]cango=new bool[20,32];
-        List<int> body_x = new List<int>();
-        List<int> body_y = new List<int>();
-        private void Form1_Load(object sender, EventArgs e)
-        {
-            initialDraw();
-           
+            this.DoubleBuffered = true;
+            this.KeyPreview = true;
+
+            // Enable double buffering on the game canvas to eliminate flicker
+            typeof(Panel).InvokeMember("DoubleBuffered",
+                System.Reflection.BindingFlags.SetProperty |
+                System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic,
+                null, gameCanvas, new object[] { true });
+
+            StartNewGame();
         }
 
-        private void initialDraw()
+        private void StartNewGame()
         {
-            Graphics g;
-            g = Graphics.FromImage(body);
-            g.DrawEllipse(new Pen(Color.Blue, 1), new Rectangle(0, 0, 8, 8));
-            g = Graphics.FromImage(head);
-            g.DrawEllipse(new Pen(Color.Red, 1), new Rectangle(0, 0,8, 8));
-            g = Graphics.FromImage(bait);
-            g.DrawRectangle(new Pen(Color.Red, 1),new Rectangle(0, 0, 8, 8));
+            _snake.Clear();
+            _inputQueue.Clear();
+            _currentDir = Direction.Left;
+            _score = 0;
+            _elapsedSeconds = 0;
+            _isGameOver = false;
+            _isPaused = false;
 
-            for (int i = 0; i <= 19; i++)
+            // Initial snake position (4 segments)
+            int startX = 18;
+            int startY = 9;
+            for (int i = 0; i < 4; i++)
             {
-                for (int j = 0; j <= 31; j++)
-                {
-                    if (i == 0 || j == 0 || i == 19 || j == 31)
-                    {
-                        cango[i, j] = false;
-                    }
-                    else
-                    {
-                        cango[i, j] = true;
-                        pic[i, j] = new PictureBox();
-                        tableLayoutPanel1.Controls.Add(pic[i, j]);
-                    }
+                _snake.Add(new Point(startX + i, startY));
+            }
 
+            SpawnBait();
+            UpdateSpeedAndHUD();
+
+            gameTimer.Start();
+            clockTimer.Start();
+            gameCanvas.Invalidate();
+        }
+
+        private void SpawnBait()
+        {
+            // Collect all empty cells so bait never spawns on the snake
+            var freeCells = new List<Point>();
+            for (int x = 0; x < Cols; x++)
+            {
+                for (int y = 0; y < Rows; y++)
+                {
+                    var pt = new Point(x, y);
+                    if (!_snake.Contains(pt))
+                    {
+                        freeCells.Add(pt);
+                    }
                 }
             }
-            head_x = 12; head_y = 20;
-            body_x.Add(head_x);
-            body_y.Add(head_y);
-            tail_x = 12; tail_y = 23;
-            pic[head_x, head_y].BackgroundImage = head;
-            for (int i = 1; i <= body_count; i++)
+
+            if (freeCells.Count > 0)
             {
-                if (i != body_count)
-                {
-                    body_x.Add(head_x);
-                    body_y.Add(head_y + i);
-                }
-                pic[head_x, head_y + i].BackgroundImage = body;
+                _bait = freeCells[_rng.Next(freeCells.Count)];
             }
-            randombait();
         }
 
-        private void randombait()
+        private void UpdateSpeedAndHUD()
         {
-            Random r = new Random();
-            bait_x = r.Next(17)+1;
-            bait_y = r.Next(29)+1;
-            if (body_x.Contains(bait_x) && body_y.Contains(bait_y))
+            int length = _snake.Count;
+            int interval;
+            string level;
+
+            if (length < 6) { interval = 160; level = "1x"; }
+            else if (length < 10) { interval = 130; level = "1.2x"; }
+            else if (length < 15) { interval = 105; level = "1.5x"; }
+            else if (length < 22) { interval = 85; level = "1.8x"; }
+            else { interval = 65; level = "MAX"; }
+
+            gameTimer.Interval = interval;
+            score_lbl.Text = $"SCORE: {_score}";
+            high_lbl.Text = $"BEST: {_highScore}";
+            speed_lbl.Text = $"SPEED: {level}";
+            time_lbl.Text = $"TIME: {_elapsedSeconds}s";
+        }
+
+        private void gameTimer_Tick(object sender, EventArgs e)
+        {
+            if (_isGameOver || _isPaused) return;
+
+            if (_inputQueue.Count > 0)
             {
-                randombait();
+                _currentDir = _inputQueue.Dequeue();
+            }
+
+            Point head = _snake[0];
+            Point next = head;
+
+            switch (_currentDir)
+            {
+                case Direction.Up: next.Y--; break;
+                case Direction.Down: next.Y++; break;
+                case Direction.Left: next.X--; break;
+                case Direction.Right: next.X++; break;
+            }
+
+            // 1. Check Wall Collision
+            bool hitWall = next.X < 0 || next.X >= Cols || next.Y < 0 || next.Y >= Rows;
+
+            // 2. Check Self Collision (ignore tail tip because it moves out of the way unless eating)
+            bool hitSelf = false;
+            for (int i = 0; i < _snake.Count - 1; i++)
+            {
+                if (_snake[i] == next)
+                {
+                    hitSelf = true;
+                    break;
+                }
+            }
+
+            if (hitWall || hitSelf)
+            {
+                TriggerGameOver();
+                return;
+            }
+
+            _snake.Insert(0, next);
+
+            if (next == _bait)
+            {
+                _score += 10;
+                if (_score > _highScore) _highScore = _score;
+                SpawnBait();
             }
             else
             {
-                pic[bait_x, bait_y].BackgroundImage = bait;
+                _snake.RemoveAt(_snake.Count - 1);
             }
-                
+
+            UpdateSpeedAndHUD();
+            gameCanvas.Invalidate();
         }
 
-        private void timer1_Tick(object sender, EventArgs e)
+        private void TriggerGameOver()
         {
-            
-            speed_lbl.Text = "Speed: " +timer1.Interval;
-            score_lbl.Text = "Score: " + sum;
-            if (body_count < 4 )
-            {
-                score = 2;
-                timer1.Interval = 1000;
-            }
-            else if (body_count >= 4&&body_count<7)
-            {
-                score = 3;
-                timer1.Interval = 700;
-            }
-            else if (body_count >= 7 && body_count < 10)
-            {
-                score = 5;
-                timer1.Interval = 300;
-            }
-            else if (body_count >= 10 && body_count < 13)
-            {
-                score = 7;
-                timer1.Interval = 100;
-            }
-            else
-            {
-                score = 11;
-                timer1.Interval = 70;
-            }
-            move();
-            
+            _isGameOver = true;
+            gameTimer.Stop();
+            clockTimer.Stop();
+            gameCanvas.Invalidate();
         }
-        private void move()
+
+        private void clockTimer_Tick(object sender, EventArgs e)
         {
-            try
+            if (!_isGameOver && !_isPaused)
             {
-                int tmp_x;
-                int tmp_y;
-                bool flag = false;
-                if (direction == 1)
-                {
-                    --head_y;
-
-                }
-                else if (direction == 2)
-                {
-                    head_x++;
-
-                }
-                else if (direction == 3)
-                {
-                    head_y++;
-                }
-                else if (direction == 4)
-                {
-                    head_x--;
-                }
-                pic[head_x, head_y].BackgroundImage = head;
-                body_x.Add(head_x);
-                body_y.Add(head_y);
-                if (head_x == bait_x && head_y == bait_y)
-                {
-                    sum += score;
-                    flag = true;
-                }
-                else
-                {
-                    pic[tail_x, tail_y].BackgroundImage = empty;
-                }
-                for (int i = 1; i <= body_count; i++)
-                {
-                    if (i == body_count)
-                    {
-                        if (!flag)
-                        {
-                            pic[body_x[0], body_y[0]].BackgroundImage = body;
-                            tail_x = body_x[0];
-                            tail_y = body_y[0];
-                            body_x.RemoveAt(0);
-                            body_y.RemoveAt(0);
-                        }
-                        else
-                        {
-                            pic[body_x[0], body_y[0]].BackgroundImage = body;
-                            tmp_x = body_x[0];
-                            tmp_y = body_y[0];
-                            body_x.RemoveAt(0);
-                            body_y.RemoveAt(0);
-                            body_x.Add(tmp_x);
-                            body_y.Add(tmp_y);
-                            pic[tail_x, tail_y].BackgroundImage = body;
-                            body_count++;
-                            randombait();
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        pic[body_x[0], body_y[0]].BackgroundImage = body;
-                        tmp_x = body_x[0];
-                        tmp_y = body_y[0];
-                        body_x.RemoveAt(0);
-                        body_y.RemoveAt(0);
-                        body_x.Add(tmp_x);
-                        body_y.Add(tmp_y);
-                    }
-
-
-                }
+                _elapsedSeconds++;
+                time_lbl.Text = $"TIME: {_elapsedSeconds}s";
             }
-            catch (Exception e)
-            {
-                timer1.Stop();
-
-                if (MessageBox.Show("Play Again??", "Game Over!!", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                {
-                    Application.Restart();
-                }
-                else
-                {
-                    Application.Exit();
-                }
-            }
-      
-           
         }
-
-        
 
         private void Form1_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.Up && direction != 2)
+            if (_isGameOver && (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space || e.KeyCode == Keys.R))
             {
-                direction = 4;
+                StartNewGame();
+                return;
             }
-            else if (e.KeyCode == Keys.Down && direction != 4)
+
+            if (e.KeyCode == Keys.P && !_isGameOver)
             {
-                direction = 2;
+                _isPaused = !_isPaused;
+                gameCanvas.Invalidate();
+                return;
             }
-            else if (e.KeyCode == Keys.Left && direction != 3)
+
+            // Determine reference direction (last queued move, or current direction)
+            Direction refDir = _inputQueue.Count > 0 ? _inputQueue.ToArray()[_inputQueue.Count - 1] : _currentDir;
+            Direction? requested = null;
+
+            switch (e.KeyCode)
             {
-                direction = 1;
+                case Keys.Up:
+                case Keys.W:
+                    if (refDir != Direction.Down && refDir != Direction.Up) requested = Direction.Up;
+                    break;
+                case Keys.Down:
+                case Keys.S:
+                    if (refDir != Direction.Up && refDir != Direction.Down) requested = Direction.Down;
+                    break;
+                case Keys.Left:
+                case Keys.A:
+                    if (refDir != Direction.Right && refDir != Direction.Left) requested = Direction.Left;
+                    break;
+                case Keys.Right:
+                case Keys.D:
+                    if (refDir != Direction.Left && refDir != Direction.Right) requested = Direction.Right;
+                    break;
             }
-            else if (e.KeyCode == Keys.Right && direction != 1)
+
+            // Buffer up to 2 rapid inputs so fast turns work reliably
+            if (requested.HasValue && _inputQueue.Count < 2)
             {
-                direction = 3;
+                _inputQueue.Enqueue(requested.Value);
             }
         }
 
-        private void timer2_Tick(object sender, EventArgs e)
-        {
-            time_lbl.Text = "Time : " + (++time);
-        }
-
-        private void panel1_Paint(object sender, PaintEventArgs e)
+        private void gameCanvas_Paint(object sender, PaintEventArgs e)
         {
             Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(_bgColor);
 
-            g.Clear(Color.Black);
+            // 1. Draw subtle grid
+            using (Pen gridPen = new Pen(_gridColor, 1))
+            {
+                for (int x = 0; x <= Cols; x++)
+                    g.DrawLine(gridPen, x * CellSize, 0, x * CellSize, Rows * CellSize);
+                for (int y = 0; y <= Rows; y++)
+                    g.DrawLine(gridPen, 0, y * CellSize, Cols * CellSize, y * CellSize);
+            }
+
+            // 2. Draw Bait (Glowing Apple)
+            Rectangle baitRect = new Rectangle(_bait.X * CellSize + 3, _bait.Y * CellSize + 3, CellSize - 6, CellSize - 6);
+            using (SolidBrush glowBrush = new SolidBrush(Color.FromArgb(60, _baitColor)))
+            using (SolidBrush baitBrush = new SolidBrush(_baitColor))
+            {
+                g.FillEllipse(glowBrush, _bait.X * CellSize, _bait.Y * CellSize, CellSize, CellSize);
+                g.FillEllipse(baitBrush, baitRect);
+            }
+
+            // 3. Draw Snake
+            for (int i = _snake.Count - 1; i >= 0; i--)
+            {
+                Point p = _snake[i];
+                bool isHead = (i == 0);
+                int pad = isHead ? 1 : 2;
+                Rectangle rect = new Rectangle(p.X * CellSize + pad, p.Y * CellSize + pad, CellSize - pad * 2, CellSize - pad * 2);
+
+                using (GraphicsPath path = CreateRoundedRect(rect, isHead ? 7 : 5))
+                using (SolidBrush brush = new SolidBrush(isHead ? _headColor : _bodyColor))
+                {
+                    g.FillPath(brush, path);
+                }
+
+                if (isHead)
+                {
+                    DrawSnakeEyes(g, rect);
+                }
+            }
+
+            // 4. Draw Overlay for Pause or Game Over
+            if (_isPaused || _isGameOver)
+            {
+                using (SolidBrush overlay = new SolidBrush(Color.FromArgb(175, 15, 17, 22)))
+                {
+                    g.FillRectangle(overlay, gameCanvas.ClientRectangle);
+                }
+
+                string title = _isGameOver ? "GAME OVER" : "PAUSED";
+                string subtitle = _isGameOver
+                    ? $"Final Score: {_score}  |  Press SPACE or ENTER to Restart"
+                    : "Press P to Resume";
+
+                using (Font titleFont = new Font("Segoe UI", 22, FontStyle.Bold))
+                using (Font subFont = new Font("Segoe UI", 10, FontStyle.Regular))
+                using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    g.DrawString(title, titleFont, Brushes.White, new RectangleF(0, -20, gameCanvas.Width, gameCanvas.Height), sf);
+                    g.DrawString(subtitle, subFont, Brushes.LightGray, new RectangleF(0, 22, gameCanvas.Width, gameCanvas.Height), sf);
+                }
+            }
+        }
+
+        private void DrawSnakeEyes(Graphics g, Rectangle headRect)
+        {
+            int eyeSize = 4;
+            Point eye1, eye2;
+
+            switch (_currentDir)
+            {
+                case Direction.Up:
+                    eye1 = new Point(headRect.Left + 4, headRect.Top + 4);
+                    eye2 = new Point(headRect.Right - 8, headRect.Top + 4);
+                    break;
+                case Direction.Down:
+                    eye1 = new Point(headRect.Left + 4, headRect.Bottom - 8);
+                    eye2 = new Point(headRect.Right - 8, headRect.Bottom - 8);
+                    break;
+                case Direction.Left:
+                    eye1 = new Point(headRect.Left + 4, headRect.Top + 4);
+                    eye2 = new Point(headRect.Left + 4, headRect.Bottom - 8);
+                    break;
+                default: // Right
+                    eye1 = new Point(headRect.Right - 8, headRect.Top + 4);
+                    eye2 = new Point(headRect.Right - 8, headRect.Bottom - 8);
+                    break;
+            }
+
+            g.FillEllipse(Brushes.Black, eye1.X, eye1.Y, eyeSize, eyeSize);
+            g.FillEllipse(Brushes.Black, eye2.X, eye2.Y, eyeSize, eyeSize);
+        }
+
+        private static GraphicsPath CreateRoundedRect(Rectangle bounds, int radius)
+        {
+            int diameter = radius * 2;
+            GraphicsPath path = new GraphicsPath();
+            path.AddArc(bounds.X, bounds.Y, diameter, diameter, 180, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Y, diameter, diameter, 270, 90);
+            path.AddArc(bounds.Right - diameter, bounds.Bottom - diameter, diameter, diameter, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            return path;
         }
     }
 }
